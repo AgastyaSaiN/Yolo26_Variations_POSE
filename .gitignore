@@ -1,0 +1,55 @@
+# YOLO POSE quantization: only the code and the instructions go into git.
+
+# Python environments and caches
+.venv*/
+venv/
+env/
+.uvtmp/
+__pycache__/
+*.pyc
+
+# What you put in (models and pictures); only the README.txt of each input folder is kept
+/put_pt_files_here/*
+/put_test_pictures_here/*
+/put_calibration_pictures_here/*
+!/put_pt_files_here/README.txt
+!/put_test_pictures_here/README.txt
+!/put_calibration_pictures_here/README.txt
+
+# What the tool makes or downloads
+/results/
+/work/
+/data/
+/models/
+
+# Model and array files, wherever they are
+*.pt
+*.pth
+*.onnx
+*.tflite
+*.npy
+*.npz
+
+# Offline package set (large: copy by USB or network folder)
+/wheelhouse/
+/linux_offline_packages/
+
+# Logs, temporary and system files
+*.log
+*.cache
+_tmp_*
+Thumbs.db
+.DS_Store
+
+# Training output of the trial and the laptop-only launcher
+/runs/
+/run_local.sh
+
+# Pictures and videos drawn by predict.py
+*_pred.png
+*_pred.mp4
+predictions/
+
+# Editor settings
+.vscode/
+.idea/
