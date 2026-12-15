@@ -126,7 +126,7 @@ def write_model_cards(models_dir, layout, entries, size, nc_rows, picture_files)
                     "nms": "NOT inside the model: remove duplicate boxes afterwards" + (" (rotated NMS)" if obb else "")},
                 "reference_code": "predict.py and lib/yolo_io.py (decode_pose / decode_obb / decode)"}
         if pose:
-            card["keypoints"] = {"count": K, "values_per_point": nd, "order": "x, y" + (", visibility" if nd == 3 else ""), "coordinates": "0 to 1 = fraction of the input size (multiply by the input size, then undo the letterbox)"}
+            card["keypoints"] = {"count": K, "values_per_point": nd, "style": layout.get("pose_style", {}), "order": "x, y" + (", visibility" if nd == 3 else ""), "coordinates": "0 to 1 = fraction of the input size (multiply by the input size, then undo the letterbox)"}
         try:
             m = Model(path, 1, nc_rows)
             shp = [int(v) for v in m.out["shape"]]

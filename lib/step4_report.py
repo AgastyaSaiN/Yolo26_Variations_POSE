@@ -8,9 +8,9 @@ import html
 import json
 from pathlib import Path
 
-ORDER = ["fp32", "m1", "m2", "m3"]
-NAMES = {"fp32": "FP32 baseline", "m1": "M1 all INT8", "m2": "M2 backbone INT8", "m3": "M3 backbone + neck INT8"}
-COLORS = {"fp32": "#6b7280", "m1": "#1f4e9e", "m2": "#1b7f5c", "m3": "#c0551b"}
+ORDER = ["fp32", "m1", "m1h", "m2", "m3"]
+NAMES = {"fp32": "FP32 baseline", "m1": "M1 all INT8", "m1h": "M1h INT8, float decoding", "m2": "M2 backbone INT8", "m3": "M3 backbone + neck INT8"}
+COLORS = {"fp32": "#6b7280", "m1": "#1f4e9e", "m1h": "#7c3aed", "m2": "#1b7f5c", "m3": "#c0551b"}
 
 
 def short(r):

@@ -31,13 +31,11 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
+import pose_style  # noqa: E402
 import yolo_io  # noqa: E402
 from tflite_run import Model  # noqa: E402
 
 COLORS = [(0, 200, 0), (0, 140, 255), (255, 100, 0), (200, 0, 200), (0, 200, 200), (60, 60, 255)]
-# the 17 COCO person keypoints: nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles
-SKELETON = [(15, 13), (13, 11), (16, 14), (14, 12), (11, 12), (5, 11), (6, 12), (5, 6), (5, 7), (6, 8), (7, 9), (8, 10), (1, 2), (0, 1), (0, 2), (1, 3), (2, 4), (3, 5), (4, 6)]
-
 
 def model_info(path, task, nc, kpts, kdims):
     """task / nc / keypoints from the model card (.json next to the .tflite) or the layout.json the tool wrote (results/<name>/work), unless given."""
@@ -57,7 +55,9 @@ def model_info(path, task, nc, kpts, kdims):
     return task, nc, int(kpts), int(kdims or 3)
 
 
-def draw(frame, dets, task, names, K=0, nd=3, kpt_conf=0.5):
+def draw(frame, dets, task, names, K=0, nd=3, kpt_conf=0.5, style=None):
+    if task == "pose":
+        skeleton, kpt_colors, limb_colors = pose_style.resolve(style, K)
     for d in dets:
         if task == "pose":
             x1, y1, x2, y2, s, k = d[:6]
@@ -65,13 +65,12 @@ def draw(frame, dets, task, names, K=0, nd=3, kpt_conf=0.5):
             org = (int(x1), int(y1))
             kp = d[6:].reshape(K, 3)
             shown = kp[:, 2] >= kpt_conf if nd == 3 else np.ones(K, bool)
-            if K == 17:
-                for a, b in SKELETON:
-                    if shown[a] and shown[b]:
-                        cv2.line(frame, (int(kp[a, 0]), int(kp[a, 1])), (int(kp[b, 0]), int(kp[b, 1])), (255, 200, 0), 2)
+            for (i, j), colour in zip(skeleton, limb_colors):
+                if shown[i] and shown[j]:
+                    cv2.line(frame, (int(kp[i, 0]), int(kp[i, 1])), (int(kp[j, 0]), int(kp[j, 1])), colour, 2, cv2.LINE_AA)
             for i in range(K):
                 if shown[i]:
-                    cv2.circle(frame, (int(kp[i, 0]), int(kp[i, 1])), 4, (0, 0, 255), -1)
+                    cv2.circle(frame, (int(kp[i, 0]), int(kp[i, 1])), 4, kpt_colors[i], -1, cv2.LINE_AA)
         elif task == "obb":
             cx, cy, w, h, a, s, k = d
             pts = yolo_io.obb_corners(cx, cy, w, h, a).astype(np.int32)
@@ -99,6 +98,7 @@ def main():
     ap.add_argument("--kpts", type=int, default=0, help="pose: number of keypoints (17 for a person)")
     ap.add_argument("--kpt-dims", type=int, default=0, choices=[0, 2, 3], help="pose: values per keypoint, 3 = x, y, visibility (default)")
     ap.add_argument("--kpt-conf", type=float, default=0.5)
+    ap.add_argument("--style", default="", help="pose: .yaml with skeleton / kpt_colors (see lib/pose_style.py); default: what the model card holds")
     ap.add_argument("--threads", type=int, default=4)
     a = ap.parse_args()
     task, nc, K, nd = model_info(a.model, a.task, a.nc, a.kpts, a.kpt_dims)
@@ -110,6 +110,18 @@ def main():
         if got != 4 + nc + K * nd:
             sys.exit(f"This model gives {got} output rows, but {nc} class(es) and {K} keypoints with {nd} values need {4 + nc + K * nd}: check --nc, --kpts and --kpt-dims.")
     size = int(m.inp["shape"][1])
+    style = {}
+    if task == "pose":
+        card = Path(a.model).with_suffix(".json")
+        for f in (card, lay):
+            if f.exists() and not style:
+                d = json.loads(f.read_text())
+                style = d.get("keypoints", {}).get("style") or d.get("pose_style") or {}
+        if a.style:
+            extra, notes = pose_style.clean(pose_style.read_yaml(a.style), K)
+            style = {**style, **extra}
+            for n in notes:
+                print(f"{a.style}: {n}")
     src = Path(a.source)
 
     def run(frame):
@@ -133,7 +145,7 @@ def main():
                 continue
             t = time.perf_counter(); d = run(img); times.append(time.perf_counter() - t); counts.append(len(d))
             dst = out / (f.stem + "_pred.png") if src.is_dir() else out
-            cv2.imencode(".png", draw(img, d, task, names, K, nd, a.kpt_conf))[1].tofile(str(dst))
+            cv2.imencode(".png", draw(img, d, task, names, K, nd, a.kpt_conf, style))[1].tofile(str(dst))
         print(f"{len(times)} pictures done -> {out}")
     else:
         cap = cv2.VideoCapture(str(src))
@@ -148,7 +160,7 @@ def main():
             if not ok:
                 break
             t = time.perf_counter(); d = run(frame); times.append(time.perf_counter() - t); counts.append(len(d))
-            vw.write(draw(frame, d, task, names, K, nd, a.kpt_conf))
+            vw.write(draw(frame, d, task, names, K, nd, a.kpt_conf, style))
         cap.release(); vw.release()
         print(f"{len(times)} frames done -> {out}")
     if times:

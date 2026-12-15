@@ -6,6 +6,7 @@ Same idea and same folders as the OBB tool ("YOLO26 quantization"), with the pos
 ```
 abcd123.pt  -->  abcd123_fp32.tflite          baseline (same size, no quantization)
                  abcd123_m1_pc / _pt.tflite   M1: everything INT8
+                 abcd123_m1h_pc / _pt.tflite  M1h: as M1, but the decoding after the last convolutions stays float (much more accurate)
                  abcd123_m2_pc / _pt.tflite   M2: backbone INT8, neck and head float
                  abcd123_m3_pc / _pt.tflite   M3: backbone and neck INT8, head float
                  + one .json model card next to every .tflite
@@ -43,6 +44,18 @@ A program that only reads output 0 gets clean boxes. A program that wants the ke
 python predict.py --model results/abcd123/models/abcd123_m3_pc.tflite --source video.mp4
 ```
 Ship the `.json` next to the `.tflite`; `predict.py` reads it (otherwise give `--task pose --nc 1 --kpts 17`).
+
+## If a conversion method fails
+
+Each INT8 variant has several ways of being built. They are tried in this order, in the same run, each in its own process, until one passes the checks (really quantized, runs, agrees with FP32 where FP32 is confident):
+
+| Variant | Order |
+|---|---|
+| M1 | `tflite`, `concrete`, `onnx2tf` |
+| M1h | `denylist`, `join-tflite`, `join-concrete` |
+| M2, M3 | `join-tflite`, `join-concrete`, `join-onnx2tf`, `denylist` |
+
+The report says when a fallback was used, or when a file is SUSPECT (it was built and is quantized, but disagrees with FP32: check its accuracy before using it). Details of every attempt: `results/<name>/work/methods.log`. Commands to switch methods off and on: [METHODS.md](METHODS.md). `onnx2tf` methods are slow (several minutes per file).
 
 ## Scoring (how accuracy is measured)
 - "Pose mAP50-95" is the standard keypoint score: a detection counts when its keypoints are close enough to the labelled ones (object keypoint similarity, thresholds 0.5 to 0.95, per-keypoint tolerances: the COCO values for 17 points, equal values otherwise, the same as the Ultralytics validation). "Box mAP50-95" scores the person box alone.

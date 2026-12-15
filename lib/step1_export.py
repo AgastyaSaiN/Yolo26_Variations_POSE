@@ -9,6 +9,7 @@ import argparse, json
 from pathlib import Path
 import onnx
 from ultralytics import YOLO
+import pose_style
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--pt", required=True)
@@ -81,5 +82,11 @@ if len(shape) != 3 or shape[1] != rows - extra_rows or shape[2] <= rows:
 lay = {"name": name, "task": y.task, "imgsz": size, "nc": len(names), "names": names, "B": B, "N": N, "head_layer": hi,
        "onnx_norm": onx.name, "box_scale": size, "output_shape": shape, "angle_output": split, "extra_rows": extra_rows,
        "kpt_shape": list(getattr(head, "kpt_shape", []) or [])}
+if y.task == "pose" and lay["kpt_shape"]:
+    lay["pose_style"], notes = pose_style.from_model(y, pt, int(lay["kpt_shape"][0]))
+    for n in notes:
+        print(f"keypoint drawing: {n}")
+    if "skeleton" not in lay["pose_style"] and int(lay["kpt_shape"][0]) != 17:
+        print(f"keypoint drawing: no skeleton is stored in this .pt. To draw one, put {pt.stem}.yaml next to the .pt (see lib/pose_style.py).")
 (work / "layout.json").write_text(json.dumps(lay, indent=1))
 print(json.dumps({k: v for k, v in lay.items() if k != "names"}))

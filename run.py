@@ -9,6 +9,7 @@ Input folders:   put_pt_files_here/ (the models)   put_test_pictures_here/ (pict
 Output:          results/<model name>/report.html   (open this),  results.csv,  models/*.tflite,  logs/
 """
 import argparse
+import hashlib
 import json
 import os
 import random
@@ -139,8 +140,16 @@ def process(pt, args, py, data, calib_dir, warnings_base):
     logs = rd / "logs"
     if args.force and rd.exists():
         shutil.rmtree(rd)
+    # results are only reused for the very same file: a retrained model is often saved under the same name (best.pt)
+    mark = rd / "pt.sha1"
+    digest = hashlib.sha1(pt.read_bytes()).hexdigest()
+    if (work / "layout.json").exists() and (not mark.exists() or mark.read_text().strip() != digest):
+        old = rd.with_name(f"{name}_old_{time.strftime('%Y%m%d_%H%M%S')}")
+        rd.rename(old)
+        say(f"{pt.name} is not the file that results/{name} was made from: the old results were kept as results/{old.name}, starting fresh.")
     for d in (work, models, logs):
         d.mkdir(parents=True, exist_ok=True)
+    mark.write_text(digest)
     log = logs / "run.log"
     env = dict(os.environ, YOLO_AUTOINSTALL="False", YOLO_OFFLINE="1", PYTHONIOENCODING="utf-8", TF_CPP_MIN_LOG_LEVEL="3", PYTHONUNBUFFERED="1")
     warnings = list(warnings_base)
@@ -194,7 +203,7 @@ def process(pt, args, py, data, calib_dir, warnings_base):
 
     # ---- step 2: TFLite conversion
     info = models / "models.json"
-    done = info.exists() and all(e.get("exists") for e in json.loads(info.read_text())["models"])
+    done = info.exists() and all(e.get("exists") and (models / e["file"]).exists() for e in json.loads(info.read_text())["models"])
     if not done:
         code = run_stage(f"Step 2 of 4: converting to TFLite and quantizing ({len(calib_files)} calibration pictures; this is the long step: roughly 20-60 minutes)",
                          [py["tf"], HERE / "lib" / "step2_tf_convert.py", "--work", work, "--out", models, "--calib-list", work / "calib_images.txt", "--n-calib", args.n_calib], log, env)
@@ -223,6 +232,12 @@ def process(pt, args, py, data, calib_dir, warnings_base):
         if data[0] is None:
             warnings.append("OBB (rotated box) model without rotated-box labels: variants are compared with the FP32 baseline instead (same class, still found, box and angle error). Give labelled pictures for mAP.")
         warnings.append("For OBB models calibrate with pictures like the real ones (usually aerial or top-down images).")
+    if info.exists():                                      # say in the report when a variant needed a fallback
+        for e in json.loads(info.read_text())["models"]:
+            if e.get("suspect"):
+                warnings.append(f"{e['file']}: SUSPECT, check its accuracy before using it ({e['suspect']}). No method did better.")
+            elif e.get("tried"):
+                warnings.append(f"{e['file']}: built by the fallback method '{e.get('method')}'. Failed first: {'; '.join(t[:200] for t in e['tried'])}")
     # ---- step 3: benchmark
     cmd = [py["bench"], HERE / "lib" / "step3_benchmark.py", "--work", work, "--models", models, "--max-images", args.max_test, "--rounds", args.rounds]
     if data[0] is not None and data[2]:
